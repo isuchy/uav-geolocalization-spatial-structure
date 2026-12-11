@@ -1,8 +1,8 @@
 # UAV visual geolocalization — spatial structure evaluation
 
-Code and metadata for the paper *Spatial Structure in UAV Visual
-Geolocalization: Controlled Evaluation of Descriptor Pooling and Geographic
-Index Partitioning*.
+Code and metadata for the paper *Controlled Evaluation of Spatially
+Structured Descriptor Pooling and Geographic Index Partitioning for UAV Visual
+Geolocalization*.
 
 The pipeline localizes a UAV against a georeferenced orthophoto by retrieving
 the most similar map tile, using a frozen DINOv3 ViT-S/16 backbone, exact FAISS
@@ -184,6 +184,45 @@ In addition to `summary.json` and `per_query.csv`, these variants write
 per-stage timings per query and a page-cache event log, which together give the
 latency decomposition reported in the paper.
 
+### 9. Offline analyses
+
+The analysis scripts run on stored features, so the backbone is applied once
+per image. Feature extraction is resumable.
+
+```bash
+python scripts/extract_features.py \
+  --raster data/orthophoto_epsg5514_gsd015m.tif \
+  --catalog-csv metadata/tile_catalog_p2048.csv \
+  --queries-dir data/synthetic_queries \
+  --gt-dir metadata --flights-dir data/flights \
+  --out-dir results/features --device cpu
+
+python scripts/evaluate_pooling_baselines.py \
+  --features-dir results/features \
+  --catalog-csv metadata/tile_catalog_p2048.csv \
+  --queries-dir data/synthetic_queries --gt-dir metadata \
+  --out-dir results/pooling_baselines
+
+python scripts/evaluate_dimension_matched_radial.py \
+  --features-dir results/features \
+  --catalog-csv metadata/tile_catalog_p2048.csv metadata/tile_catalog_p1000.csv metadata/tile_catalog_p600.csv \
+  --queries-dir data/synthetic_queries --gt-dir metadata \
+  --out-dir results/dimension_matched
+
+python scripts/run_supplementary_analyses.py \
+  --features-dir results/features \
+  --pooling-dir results/pooling_baselines \
+  --catalog-csv metadata/tile_catalog_p2048.csv metadata/tile_catalog_p1000.csv metadata/tile_catalog_p600.csv \
+  --queries-dir data/synthetic_queries --gt-dir metadata \
+  --edge-runs-csv metadata/jetson_per_run_metrics.csv \
+  --out-dir results/supplementary
+```
+
+Pass `--top-pages p2048=3,p1000=10,p600=32` to
+`evaluate_dimension_matched_radial.py` for the matched-coverage run. Each
+script checks its results against the paper in `sanity_checks.json` and exits
+with code 2 if a value is not reproduced.
+
 ## Outputs
 
 Each evaluation writes `summary.json` and `per_query.csv`. Every number
@@ -192,12 +231,23 @@ reported in the paper is a function of these per-query records.
 Query ground-truth positions are never passed to the retriever, so reported
 accuracy is independent of GNSS at query time.
 
-## Scope of this release
+| Script | Output | Paper |
+|---|---|---|
+| `run_ablation.py`, `evaluate_flight.py` | `summary.json`, `per_query.csv` | Table I |
+| `evaluate_pooling_baselines.py` | `summary.csv` | Table I |
+| `evaluate_pooling_baselines.py` | `paired_tests.csv` | Table II, Table S2 |
+| `evaluate_pooling_baselines.py` | `table_iii_completion.csv` | Table III |
+| `evaluate_pooling_baselines.py` | `per_query_<dataset>_<backend>.csv` | Figs. 3, 4 |
+| `evaluate_pooling_baselines.py` | `table_pooling_baselines.csv` | Table S2 |
+| `evaluate_dimension_matched_radial.py` | `summary.csv`, `paired_tests.csv` | Section V-C, Table S1 |
+| `run_supplementary_analyses.py` | `real_pairs_per_flight.csv` | Table II |
+| `run_supplementary_analyses.py` | `table_IV_corrected.csv`, `fig5_latency_corrected.png` | Table IV, Fig. 5 |
+| `run_supplementary_analyses.py` | `nearest_centre_reference.json` | Section III-B, Fig. 3 |
+| `run_supplementary_analyses.py` | `table_S3_block_bootstrap.csv`, `table_S3_blocks.csv` | Table S3 |
+| `run_supplementary_analyses.py` | `table_S4_tiles_scored.csv` | Section V-C, Table S4 |
 
-This repository contains the pipeline that produces the per-query results
-reported in the paper. The tooling that aggregates those records into the
-tables and figures is not part of it: every aggregate is a function of
-`per_query.csv`, so it can be recomputed directly from the outputs above.
+`metadata/jetson_per_run_metrics.csv` holds the 45 edge runs measured on the
+Jetson Orin Nano; it is the input for Table IV and Fig. 5.
 
 ## Licence
 
@@ -213,8 +263,8 @@ redistributed here.
 ```bibtex
 @unpublished{suchy2026spatial,
   author = {Such\'{y}, Ivan and Tur\v{c}an\'{i}k, Michal},
-  title  = {Spatial Structure in {UAV} Visual Geolocalization: Controlled
-            Evaluation of Descriptor Pooling and Geographic Index Partitioning},
+  title  = {Controlled Evaluation of Spatially Structured Descriptor Pooling
+            and Geographic Index Partitioning for {UAV} Visual Geolocalization},
   note   = {Submitted for review},
   year   = {2026}
 }
